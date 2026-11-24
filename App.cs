@@ -191,9 +191,14 @@ namespace RevitToSupabasePlugin
 
                 PushButtonData btnSyncSheets = CreateBtnData("cmdSyncSheetsQueue", "Gestor de\nCambios", "CommandSyncSheets", "icon_sync_sheets");
                 btnSyncSheets.ToolTip = "Gestor de Cambios: Revisa, aprueba e implementa en Revit los cambios solicitados desde la App de Review (Láminas, parámetros, etc.).";
+
+                PushButtonData btnSmartFilter = CreateBtnData("cmdSmartSelectionFilter", "Filtro de\nSelección", "CommandSmartSelectionFilter", "icon_smart_filter");
+                btnSmartFilter.ToolTip = "Smart Selection Filter (Estilo AutoCAD FILTER): Construye consultas booleanas (AND / OR / NOT) sobre Categorías, Familias, Tipos, Niveles, Fases y cualquier Parámetro de Instancia o Tipo con Pick Object, presets JSON y contador en vivo.";
+
                 panelControl.AddItem(btnControl);
                 panelControl.AddItem(btnMcpControl);
                 panelControl.AddItem(btnSyncSheets);
+                panelControl.AddItem(btnSmartFilter);
 
                 // Slide-Out: Documentación y mapa
                 panelControl.AddSlideOut();

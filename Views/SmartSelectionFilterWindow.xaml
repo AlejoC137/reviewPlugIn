@@ -1,0 +1,577 @@
+<Window x:Class="RevitToSupabasePlugin.Views.SmartSelectionFilterWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="clr-namespace:RevitToSupabasePlugin.Models"
+        Title="📕 ARCA REVIEW — Smart Selection Filter (AutoCAD FILTER para Revit)"
+        Width="1280" Height="790"
+        MinWidth="1040" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="#FCF9F4"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RevitToSupabasePlugin;component/ReviewDesignSystem.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+
+            <!-- ToggleButton estilo NOT (Rojo cuando está negado, neutro cuando no) -->
+            <Style x:Key="NotToggleButton" TargetType="ToggleButton">
+                <Setter Property="Width" Value="42"/>
+                <Setter Property="Height" Value="26"/>
+                <Setter Property="Background" Value="#FFFFFF"/>
+                <Setter Property="Foreground" Value="#72777F"/>
+                <Setter Property="BorderBrush" Value="#C2C7CF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="FontWeight" Value="Bold"/>
+                <Setter Property="FontSize" Value="10"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="ToolTip" Value="Negar condición (Operador lógico NOT de AutoCAD)"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="notBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="0">
+                                <TextBlock x:Name="notText" Text="NOT" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           FontWeight="Bold" FontSize="10"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="notBorder" Property="Background" Value="#BA1A1A"/>
+                                    <Setter TargetName="notBorder" Property="BorderBrush" Value="#1C1C19"/>
+                                    <Setter TargetName="notText" Property="Foreground" Value="#FFFFFF"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="False">
+                                    <Setter TargetName="notText" Property="Opacity" Value="0.45"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="notBorder" Property="BorderBrush" Value="#1C1C19"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Botón pequeño para acciones de fila -->
+            <Style x:Key="MiniActionButton" TargetType="Button">
+                <Setter Property="Background" Value="#F6F3EE"/>
+                <Setter Property="Foreground" Value="#1C1C19"/>
+                <Setter Property="BorderBrush" Value="#1C1C19"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="FontWeight" Value="Bold"/>
+                <Setter Property="FontSize" Value="11"/>
+                <Setter Property="Padding" Value="6,2"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="b" Property="Background" Value="#0F4369"/>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="MiniDeleteButton" TargetType="Button" BasedOn="{StaticResource MiniActionButton}">
+                <Setter Property="Foreground" Value="#BA1A1A"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="b" Property="Background" Value="#BA1A1A"/>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="3"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Línea Superior de Identidad ARCA Review -->
+        <Rectangle Grid.Row="0" Height="3" Fill="#0F4369"/>
+
+        <!-- =====================================================================
+             BLOQUE 0: ENCABEZADO + SELECTOR DE ALCANCE (SCOPE)
+             ===================================================================== -->
+        <Border Grid.Row="1" Background="#F6F3EE" BorderBrush="#1C1C19" BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Background="#0F4369" Padding="6,2" Margin="0,0,8,0">
+                            <TextBlock Text="SMART SELECTION FILTER" Foreground="White" FontWeight="Bold" FontSize="10"/>
+                        </Border>
+                        <TextBlock Text="FILTRO INTELIGENTE DE SELECCIÓN (ESTILO AUTOCAD FILTER)"
+                                   Foreground="#0F4369" FontWeight="Bold" FontSize="14.5" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="txtActiveViewBanner"
+                               Text="Vista activa: Cargando..."
+                               Foreground="#72777F" FontSize="11" Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <!-- Alcance (Scope) -->
+                <Border Grid.Column="1" Background="#FFFFFF" BorderBrush="#1C1C19" BorderThickness="1" Padding="10,6" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="ALCANCE:" FontWeight="Bold" FontSize="10.5" Foreground="#0F4369" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <RadioButton x:Name="rbScopeActiveView" Content="Vista Activa" Style="{StaticResource ArcaRadioButton}"
+                                     IsChecked="True" Checked="ScopeRadio_Changed"/>
+                        <RadioButton x:Name="rbScopeSelection" Content="Selección Actual (0)" Style="{StaticResource ArcaRadioButton}"
+                                     Checked="ScopeRadio_Changed"/>
+                        <RadioButton x:Name="rbScopeProject" Content="Todo el Proyecto" Style="{StaticResource ArcaRadioButton}"
+                                     Margin="0,2,8,2" Checked="ScopeRadio_Changed"/>
+                        <Button Content="🔄 Refrescar" Style="{StaticResource SecondaryButton}" Padding="7,3"
+                                ToolTip="Recargar vista activa, selección previa y catálogo de propiedades"
+                                Click="BtnRefreshScope_Click"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- =====================================================================
+             BLOQUE 3 (BARRA SUPERIOR): PRESETS / MEMORIA DE FILTROS (.JSON)
+             ===================================================================== -->
+        <Border Grid.Row="2" Background="#FCF9F4" BorderBrush="#C2C7CF" BorderThickness="0,0,0,1" Padding="14,7">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="260"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="20"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="💾 FILTROS GUARDADOS (.JSON):" FontWeight="Bold" FontSize="10.5"
+                           Foreground="#0F4369" VerticalAlignment="Center" Margin="0,0,8,0"/>
+
+                <ComboBox x:Name="cmbSavedPresets" Grid.Column="1" Height="27" FontSize="11"
+                          DisplayMemberPath="DisplayLabel" VerticalContentAlignment="Center"/>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                    <Button Content="📂 Cargar" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,4,0"
+                            Click="BtnLoadPreset_Click"/>
+                    <Button Content="🗑️" Style="{StaticResource SecondaryButton}" Padding="7,4"
+                            ToolTip="Eliminar filtro guardado seleccionado"
+                            Click="BtnDeletePreset_Click"/>
+                </StackPanel>
+
+                <TextBlock Grid.Column="4" Text="Nombre Preset:" FontWeight="SemiBold" FontSize="10.5"
+                           Foreground="#1C1C19" VerticalAlignment="Center" Margin="0,0,6,0"/>
+
+                <TextBox x:Name="txtPresetName" Grid.Column="5" Height="27" Style="{StaticResource ArcaTextBox}"
+                         VerticalContentAlignment="Center" ToolTip="Nombre para guardar el conjunto de reglas actual como archivo .json"/>
+
+                <StackPanel Grid.Column="6" Orientation="Horizontal" Margin="6,0,0,0">
+                    <Button Content="💾 Guardar Preset" Style="{StaticResource PrimaryButton}" Padding="10,4" Margin="0,0,6,0"
+                            Click="BtnSavePreset_Click"/>
+                    <Button Content="📤 Exportar JSON" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,4,0"
+                            Click="BtnExportJson_Click"/>
+                    <Button Content="📥 Importar JSON" Style="{StaticResource SecondaryButton}" Padding="8,4"
+                            Click="BtnImportJson_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- =====================================================================
+             CUERPO PRINCIPAL: INSPECTOR DE MUESTRA (IZQ) + RULE BUILDER (DER)
+             ===================================================================== -->
+        <Grid Grid.Row="3" Margin="12,10,12,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="430" MinWidth="320"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*" MinWidth="560"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- =================================================================
+                 BLOQUE 1: INSPECTOR DE ELEMENTO MUESTRA ("PICK SAMPLE OBJECT")
+                 ================================================================= -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Margin="0" Padding="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Título del bloque -->
+                    <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                        <TextBlock Text="1. INSPECTOR DE MUESTRA (ADD SELECTED OBJECT)"
+                                   FontWeight="Bold" FontSize="11.5" Foreground="#0F4369"/>
+                        <TextBlock Text="Selecciona un objeto en Revit para inspeccionar todas sus propiedades Built-In, de Instancia y de Tipo."
+                                   Foreground="#72777F" FontSize="10.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <!-- Botones Pick Object / Desde Selección -->
+                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="btnPickSample" Grid.Column="0" Content="🎯 Seleccionar Objeto Muestra (Pick)"
+                                Style="{StaticResource PrimaryButton}" Height="32"
+                                Click="BtnPickSample_Click"/>
+                        <Button Grid.Column="2" Content="📋 De Selección"
+                                Style="{StaticResource SecondaryButton}" Height="32"
+                                ToolTip="Inspeccionar el primer elemento de la selección actual en Revit"
+                                Click="BtnInspectCurrentSelection_Click"/>
+                    </Grid>
+
+                    <!-- Resumen del elemento muestra cargado -->
+                    <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#1C1C19" BorderThickness="1" Padding="8,6" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock x:Name="txtSampleHeader" Text="Ningún elemento muestra inspeccionado aún."
+                                       FontWeight="Bold" FontSize="11" Foreground="#0F4369" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="txtSampleSubheader" Text="Haz clic en 'Seleccionar Objeto Muestra' para capturar propiedades reales del modelo."
+                                       FontSize="10" Foreground="#72777F" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Filtro de búsqueda y chips de origen -->
+                    <StackPanel Grid.Row="3" Margin="0,0,0,6">
+                        <TextBox x:Name="txtSampleSearch" Height="26" Style="{StaticResource ArcaTextBox}"
+                                 ToolTip="Filtrar propiedades por nombre o valor"
+                                 TextChanged="TxtSampleSearch_TextChanged"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <RadioButton x:Name="rbSampleAll" Content="Todos" Style="{StaticResource ArcaRadioButton}" IsChecked="True" Checked="SampleFilter_Changed"/>
+                            <RadioButton x:Name="rbSampleBuiltIn" Content="Built-In" Style="{StaticResource ArcaRadioButton}" Checked="SampleFilter_Changed"/>
+                            <RadioButton x:Name="rbSampleInstance" Content="Instancia" Style="{StaticResource ArcaRadioButton}" Checked="SampleFilter_Changed"/>
+                            <RadioButton x:Name="rbSampleType" Content="Tipo" Style="{StaticResource ArcaRadioButton}" Margin="0,2,0,2" Checked="SampleFilter_Changed"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Tabla de propiedades del elemento muestra -->
+                    <DataGrid x:Name="dgSampleProperties" Grid.Row="4"
+                              AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                              SelectionMode="Single"
+                              Background="#FFFFFF" BorderBrush="#1C1C19" BorderThickness="1"
+                              RowBackground="#FFFFFF" AlternatingRowBackground="#F6F3EE"
+                              GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E5E2DD"
+                              HeadersVisibility="Column" FontSize="11"
+                              MouseDoubleClick="DgSampleProperties_MouseDoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Origen" Binding="{Binding SourceBadge}" Width="66" FontWeight="Bold"/>
+                            <DataGridTextColumn Header="Propiedad / Parámetro" Binding="{Binding PropertyName}" Width="140" FontWeight="SemiBold"/>
+                            <DataGridTextColumn Header="Valor Actual" Binding="{Binding DisplayValue}" Width="*"/>
+                            <DataGridTextColumn Header="Tipo" Binding="{Binding StorageBadge}" Width="74"/>
+                            <DataGridTemplateColumn Header="+" Width="32">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="+" Style="{StaticResource MiniActionButton}" Padding="4,0"
+                                                ToolTip="Añadir esta propiedad como regla de filtro"
+                                                Click="BtnAddSamplePropertyRow_Click"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Grid.Row="5" Text="💡 Doble clic en cualquier fila (o botón '+') para inyectar la regla directamente al constructor."
+                               Foreground="#72777F" FontSize="10" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                </Grid>
+            </Border>
+
+            <!-- Divisor redimensionable -->
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"/>
+
+            <!-- =================================================================
+                 BLOQUE 2: CONSTRUCTOR DE REGLAS BOOLEANAS (RULE BUILDER)
+                 ================================================================= -->
+            <Border Grid.Column="2" Style="{StaticResource CardBorder}" Margin="0" Padding="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Encabezado y Operador Raíz (AND / OR) -->
+                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="2. CONSTRUCTOR DE REGLAS BOOLEANAS (RULE ENGINE)"
+                                       FontWeight="Bold" FontSize="11.5" Foreground="#0F4369"/>
+                            <TextBlock Text="Combina condiciones sobre Categoría, Familia, Tipo, Nivel, Fase o cualquier parámetro de Instancia/Tipo."
+                                       Foreground="#72777F" FontSize="10.5" Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="➕ Añadir Regla" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0"
+                                    Click="BtnAddRule_Click"/>
+                            <Button Content="🧹 Limpiar" Style="{StaticResource SecondaryButton}"
+                                    Click="BtnClearRules_Click"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Barra de Operador Lógico Global + Cabeceras de columnas -->
+                    <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#1C1C19" BorderThickness="1" Padding="10,7" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="COINCIDENCIA GLOBAL:" FontWeight="Bold" FontSize="10.5" Foreground="#0F4369"
+                                           VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <RadioButton x:Name="rbLogicAnd" Content="Y (AND) — Cumplir TODAS" Style="{StaticResource ArcaRadioButton}"
+                                             IsChecked="True" Checked="RootLogic_Changed"/>
+                                <RadioButton x:Name="rbLogicOr" Content="O (OR) — Cumplir CUALQUIERA" Style="{StaticResource ArcaRadioButton}"
+                                             Margin="0,2,0,2" Checked="RootLogic_Changed"/>
+                            </StackPanel>
+
+                            <Border Grid.Column="2" x:Name="brdFastFilterBadge" Background="#D1FAE5" BorderBrush="#059669"
+                                    BorderThickness="1" Padding="6,2" Visibility="Collapsed" VerticalAlignment="Center">
+                                <TextBlock x:Name="txtFastFilterBadge" Text="⚡ Fast Category Filter C++"
+                                           Foreground="#065F46" FontWeight="Bold" FontSize="10"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- Lista Scrollable de Filas de Condiciones -->
+                    <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#1C1C19" BorderThickness="1" Padding="6">
+                        <Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl x:Name="icConditions">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type models:FilterConditionRowViewModel}">
+                                            <Border Background="#FCF9F4" BorderBrush="#C2C7CF" BorderThickness="1" Padding="6" Margin="0,0,0,6">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="24"/>      <!-- Activa -->
+                                                        <ColumnDefinition Width="52"/>      <!-- DONDE / Y / O -->
+                                                        <ColumnDefinition Width="46"/>      <!-- NOT -->
+                                                        <ColumnDefinition Width="96"/>      <!-- Origen -->
+                                                        <ColumnDefinition Width="175"/>     <!-- Propiedad -->
+                                                        <ColumnDefinition Width="138"/>     <!-- Operador -->
+                                                        <ColumnDefinition Width="*"/>       <!-- Valor + ValorMax + Unidad -->
+                                                        <ColumnDefinition Width="32"/>      <!-- Eliminar -->
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Checkbox Activa -->
+                                                    <CheckBox Grid.Column="0" IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                                              VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                              ToolTip="Activar o desactivar temporalmente esta condición"/>
+
+                                                    <!-- Etiqueta de conector lógico -->
+                                                    <Border Grid.Column="1" Background="#D1E4F9" BorderBrush="#0F4369" BorderThickness="1"
+                                                            Height="24" Margin="0,0,4,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding RowPrefix}" Foreground="#0F4369"
+                                                                   FontWeight="Bold" FontSize="9.5"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+
+                                                    <!-- Toggle NOT -->
+                                                    <ToggleButton Grid.Column="2" IsChecked="{Binding Negate, Mode=TwoWay}"
+                                                                  Style="{StaticResource NotToggleButton}" Margin="0,0,4,0"
+                                                                  VerticalAlignment="Center"/>
+
+                                                    <!-- Origen (BUILTIN / INSTANCE_PARAM / TYPE_PARAM) -->
+                                                    <ComboBox Grid.Column="3" Height="26" Margin="0,0,4,0" FontSize="11"
+                                                              ItemsSource="{x:Static models:SmartFilterConstants.PropertySourceOptions}"
+                                                              DisplayMemberPath="Label"
+                                                              SelectedValuePath="Key"
+                                                              SelectedValue="{Binding PropertySource, Mode=TwoWay}"
+                                                              VerticalContentAlignment="Center"/>
+
+                                                    <!-- Propiedad (Editable con autocompletado del alcance) -->
+                                                    <ComboBox Grid.Column="4" Height="26" Margin="0,0,4,0" FontSize="11"
+                                                              IsEditable="True" IsTextSearchEnabled="True"
+                                                              ItemsSource="{Binding AvailableProperties}"
+                                                              Text="{Binding PropertyName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                              DropDownClosed="RulePropertyCombo_DropDownClosed"
+                                                              KeyUp="RuleCombo_KeyUp"
+                                                              VerticalContentAlignment="Center"
+                                                              ToolTip="Nombre de la propiedad Built-In o parámetro de Revit"/>
+
+                                                    <!-- Operador (dinámico según StorageType) -->
+                                                    <ComboBox Grid.Column="5" Height="26" Margin="0,0,4,0" FontSize="11"
+                                                              ItemsSource="{Binding AvailableOperators}"
+                                                              DisplayMemberPath="Label"
+                                                              SelectedValuePath="Key"
+                                                              SelectedValue="{Binding Operator, Mode=TwoWay}"
+                                                              VerticalContentAlignment="Center"/>
+
+                                                    <!-- Valor (+ Valor Max para BETWEEN + Badge de Unidad/Tipo) -->
+                                                    <Grid Grid.Column="6" Margin="0,0,4,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <!-- Valor principal con autocompletado de valores únicos en la vista -->
+                                                        <ComboBox Grid.Column="0" Height="26" FontSize="11"
+                                                                  IsEditable="True" IsTextSearchEnabled="True"
+                                                                  ItemsSource="{Binding DistinctValues}"
+                                                                  Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                  DropDownOpened="RuleValueCombo_DropDownOpened"
+                                                                  Visibility="{Binding IsValueVisible, Converter={StaticResource BoolToVis}}"
+                                                                  VerticalContentAlignment="Center"
+                                                                  ToolTip="Valor a comparar (abre el desplegable para ver valores existentes en el alcance)"/>
+
+                                                        <!-- Segundo campo cuando Operador == BETWEEN -->
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0"
+                                                                    Visibility="{Binding IsValueMaxVisible, Converter={StaticResource BoolToVis}}">
+                                                            <TextBlock Text="y" VerticalAlignment="Center" FontWeight="Bold"
+                                                                       Foreground="#0F4369" Margin="2,0,4,0"/>
+                                                            <TextBox Width="76" Height="26" Style="{StaticResource ArcaTextBox}"
+                                                                     Text="{Binding ValueMax, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                     VerticalContentAlignment="Center"
+                                                                     ToolTip="Límite superior para el operador BETWEEN"/>
+                                                        </StackPanel>
+
+                                                        <!-- Badge compacto de StorageType / Unidad -->
+                                                        <Border Grid.Column="2" Background="#F6F3EE" BorderBrush="#C2C7CF" BorderThickness="1"
+                                                                Padding="5,2" Margin="4,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding StorageBadgeText}" FontSize="9.5" FontFamily="Consolas"
+                                                                       Foreground="#72777F" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <!-- Eliminar fila -->
+                                                    <Button Grid.Column="7" Content="✕" Width="26" Height="26"
+                                                            Style="{StaticResource MiniDeleteButton}"
+                                                            ToolTip="Eliminar esta regla"
+                                                            Click="BtnDeleteRuleRow_Click"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <!-- Estado vacío -->
+                            <StackPanel x:Name="pnlEmptyRulesHint" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Visibility="Collapsed">
+                                <TextBlock Text="Sin reglas configuradas" FontWeight="Bold" FontSize="13"
+                                           Foreground="#72777F" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Haz clic en '➕ Añadir Regla' o haz doble clic en una propiedad del Inspector izquierdo."
+                                           FontSize="11" Foreground="#72777F" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Desglose en vivo por Categoría -->
+                    <Border Grid.Row="3" Background="#FFFFFF" BorderBrush="#1C1C19" BorderThickness="1" Padding="8,6" Margin="0,8,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="DESGLOSE EN VIVO POR CATEGORÍA:" FontWeight="Bold" FontSize="9.5"
+                                       Foreground="#72777F" Margin="0,0,0,4"/>
+                            <ScrollViewer Grid.Row="1" MaxHeight="56" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="icCategoryBreakdown">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type models:CategoryMatchSummary}">
+                                            <Border Background="#D1E4F9" BorderBrush="#0F4369" BorderThickness="1"
+                                                    Padding="6,2" Margin="0,0,5,4">
+                                                <TextBlock Text="{Binding DisplayText}" Foreground="#0F4369"
+                                                           FontWeight="SemiBold" FontSize="10.5"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- =====================================================================
+             BLOQUE 4: FOOTER (CONTADOR EN VIVO + APPLY & SELECT)
+             ===================================================================== -->
+        <Border Grid.Row="4" Background="#F6F3EE" BorderBrush="#1C1C19" BorderThickness="0,1,0,0" Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Contador en Tiempo Real -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="#0F4369" BorderBrush="#1C1C19" BorderThickness="1" Padding="12,6" Margin="0,0,12,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Elementos coincidentes:" Foreground="#D1E4F9" FontSize="12"
+                                       FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="lblMatchCount" Text="0" Foreground="#FFFFFF" FontSize="16"
+                                       FontWeight="Bold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="lblEvalMetrics" Text="Listo para evaluar reglas."
+                                   FontSize="11" FontWeight="SemiBold" Foreground="#1C1C19"/>
+                        <TextBlock x:Name="lblDiagnosticNote" Text=""
+                                   FontSize="10" Foreground="#72777F"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Botones de Acción -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="btnSelectKeepOpen" Content="🔍 Seleccionar (Sin Cerrar)"
+                            Style="{StaticResource SecondaryButton}" Height="34" Padding="12,6" Margin="0,0,8,0"
+                            ToolTip="Establece la selección activa en Revit manteniendo abierta esta ventana"
+                            Click="BtnSelectKeepOpen_Click"/>
+                    <Button x:Name="btnApplyAndSelect" Content="✅ Apply &amp; Select"
+                            Style="{StaticResource SuccessButton}" Height="34" Padding="16,6" Margin="0,0,8,0"
+                            ToolTip="Establece los elementos coincidentes como selección activa en Revit y cierra la ventana"
+                            Click="BtnApplyAndSelect_Click"/>
+                    <Button Content="Cerrar" Style="{StaticResource SecondaryButton}" Height="34" Padding="12,6"
+                            Click="BtnClose_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
