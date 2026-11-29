@@ -67,6 +67,10 @@ namespace RevitToSupabasePlugin.Views
             }
 
             _isInitializing = false;
+            if (_conditions.Count > 0)
+            {
+                PreloadDistinctValuesAsync(_conditions[0]);
+            }
             ScheduleLiveEvaluation();
         }
 
@@ -90,8 +94,10 @@ namespace RevitToSupabasePlugin.Views
             rbScopeSelection.Content = $"Selección Actual ({_selectionSeedIds.Count:N0})";
             rbScopeSelection.IsEnabled = _selectionSeedIds.Count > 0;
 
-            // Si el usuario abrió el comando con una selección activa, pre-seleccionar "Refinar Selección"
-            if (_selectionSeedIds.Count > 0)
+            // Si el usuario abrió el comando con una selección múltiple (> 1), pre-seleccionar "Refinar Selección".
+            // Si solo hay 1 elemento seleccionado, mantener "Vista Activa" para poder buscar elementos similares
+            // y cargar ese único elemento automáticamente como muestra en el Inspector.
+            if (_selectionSeedIds.Count > 1)
             {
                 rbScopeSelection.IsChecked = true;
             }
@@ -401,6 +407,11 @@ namespace RevitToSupabasePlugin.Views
             _conditions.Add(row);
             UpdateRowPrefixesAndEmptyHint();
 
+            if (!_isInitializing)
+            {
+                PreloadDistinctValuesAsync(row);
+            }
+
             if (triggerEval)
             {
                 ScheduleLiveEvaluation();
@@ -420,11 +431,13 @@ namespace RevitToSupabasePlugin.Views
                     row.PropertyName = row.AvailableProperties[0];
                 }
                 SyncRowMetadataFromCatalog(row);
+                PreloadDistinctValuesAsync(row);
             }
             else if (changedProperty == nameof(FilterConditionRowViewModel.PropertyName))
             {
                 row.DistinctValues.Clear();
                 SyncRowMetadataFromCatalog(row);
+                PreloadDistinctValuesAsync(row);
             }
 
             ScheduleLiveEvaluation();
@@ -536,9 +549,17 @@ namespace RevitToSupabasePlugin.Views
         {
             if (sender is System.Windows.Controls.ComboBox cmb && cmb.DataContext is FilterConditionRowViewModel row)
             {
-                row.PropertyName = cmb.Text ?? string.Empty;
-                SyncRowMetadataFromCatalog(row);
-                ScheduleLiveEvaluation();
+                string selectedProp = cmb.SelectedItem?.ToString() ?? cmb.Text ?? string.Empty;
+                if (!string.Equals(row.PropertyName, selectedProp, StringComparison.Ordinal))
+                {
+                    row.PropertyName = selectedProp;
+                }
+                else
+                {
+                    SyncRowMetadataFromCatalog(row);
+                    PreloadDistinctValuesAsync(row);
+                    ScheduleLiveEvaluation();
+                }
             }
         }
 
@@ -548,8 +569,42 @@ namespace RevitToSupabasePlugin.Views
             {
                 row.PropertyName = cmb.Text ?? string.Empty;
                 SyncRowMetadataFromCatalog(row);
+                PreloadDistinctValuesAsync(row);
                 ScheduleLiveEvaluation();
             }
+        }
+
+        private void PreloadDistinctValuesAsync(FilterConditionRowViewModel row)
+        {
+            if (row == null || string.IsNullOrWhiteSpace(row.PropertyName)) return;
+
+            string scope = GetSelectedScope();
+            string cacheKey = $"{scope}|{row.PropertySource}|{row.PropertyName}";
+
+            if (_distinctValuesCache.TryGetValue(cacheKey, out var cached))
+            {
+                BindDistinctValues(row, cached);
+                return;
+            }
+
+            string propSource = row.PropertySource;
+            string propName = row.PropertyName;
+            var seedCopy = _selectionSeedIds.ToList();
+
+            _eventHandler.Enqueue(app =>
+            {
+                Document? doc = app.ActiveUIDocument?.Document;
+                if (doc == null) return;
+
+                var values = SmartSelectionFilterService.GetDistinctValuesForProperty(
+                    doc, scope, seedCopy, propSource, propName, maxDistinct: 150);
+
+                Dispatcher.Invoke(() =>
+                {
+                    _distinctValuesCache[cacheKey] = values;
+                    BindDistinctValues(row, values);
+                });
+            });
         }
 
         private void RuleValueCombo_DropDownOpened(object sender, EventArgs e)
@@ -623,6 +678,10 @@ namespace RevitToSupabasePlugin.Views
                     _scopePropertyCatalog = catalog;
                     MergeSampleIntoCatalog(_allSampleProperties);
                     RefreshAllRowsPropertyDropdowns();
+                    foreach (var row in _conditions)
+                    {
+                        PreloadDistinctValuesAsync(row);
+                    }
                     ScheduleLiveEvaluation();
                 });
             });
@@ -894,6 +953,10 @@ namespace RevitToSupabasePlugin.Views
 
             UpdateRowPrefixesAndEmptyHint();
             _isInitializing = false;
+            if (_conditions.Count > 0)
+            {
+                PreloadDistinctValuesAsync(_conditions[0]);
+            }
             ScheduleLiveEvaluation();
         }
 

@@ -634,6 +634,7 @@ namespace RevitToSupabasePlugin
             // Herramientas de solo lectura (catálogo compatible, Fase 1)
             var toolsArray = (JArray)manifest["tools"]!;
             foreach (JToken t in McpReadTools.Manifest()) toolsArray.Add(t);
+            foreach (JToken t in McpExtendedTools.Manifest()) toolsArray.Add(t);
             return manifest;
         }
 

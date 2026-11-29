@@ -589,17 +589,31 @@ namespace RevitToSupabasePlugin.Services
             if (!TryParseUserDouble(cond.Value, out double userVal))
                 return false;
 
-            double targetInternal = ConvertToInternalSafe(userVal, unitTypeId);
+            // Comparar en unidades de visualización cuando hay unidad para respetar el redondeo a 4 decimales de FormatDoubleForInput
+            double actualVal = actualInternal;
+            if (unitTypeId != null)
+            {
+                try
+                {
+                    actualVal = UnitUtils.ConvertFromInternalUnits(actualInternal, unitTypeId);
+                }
+                catch
+                {
+                    actualVal = actualInternal;
+                }
+            }
+
+            double eps = unitTypeId != null ? 5e-5 : DoubleEpsilon;
 
             return op switch
             {
-                SmartFilterConstants.OpEquals => Math.Abs(actualInternal - targetInternal) < DoubleEpsilon,
-                SmartFilterConstants.OpNotEquals => Math.Abs(actualInternal - targetInternal) >= DoubleEpsilon,
-                SmartFilterConstants.OpGreaterThan => actualInternal > targetInternal + DoubleEpsilon,
-                SmartFilterConstants.OpLessThan => actualInternal < targetInternal - DoubleEpsilon,
-                SmartFilterConstants.OpGreaterOrEqual => actualInternal >= targetInternal - DoubleEpsilon,
-                SmartFilterConstants.OpLessOrEqual => actualInternal <= targetInternal + DoubleEpsilon,
-                _ => Math.Abs(actualInternal - targetInternal) < DoubleEpsilon
+                SmartFilterConstants.OpEquals => Math.Abs(actualVal - userVal) <= eps,
+                SmartFilterConstants.OpNotEquals => Math.Abs(actualVal - userVal) > eps,
+                SmartFilterConstants.OpGreaterThan => actualVal > userVal + eps,
+                SmartFilterConstants.OpLessThan => actualVal < userVal - eps,
+                SmartFilterConstants.OpGreaterOrEqual => actualVal >= userVal - eps,
+                SmartFilterConstants.OpLessOrEqual => actualVal <= userVal + eps,
+                _ => Math.Abs(actualVal - userVal) <= eps
             };
         }
 

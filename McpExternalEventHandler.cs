@@ -107,6 +107,21 @@ namespace RevitToSupabasePlugin
                 }
             }
 
+            // Herramientas extendidas (CAD-to-BIM, Export PDF/DWG/IFC-JSON/Metadata, LineStyles, Smart Filter)
+            if (McpExtendedTools.Handles(toolName))
+            {
+                try
+                {
+                    return McpExtendedTools.Execute(uidoc, doc, toolName, args);
+                }
+                catch (Exception ex)
+                {
+                    result["status"] = "error";
+                    result["error"] = ex.Message;
+                    return result;
+                }
+            }
+
             switch (toolName)
             {
                 case "revit_get_active_session":

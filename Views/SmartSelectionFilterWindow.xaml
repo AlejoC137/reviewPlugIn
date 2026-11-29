@@ -162,10 +162,11 @@
         </Border>
 
         <!-- =====================================================================
-             BLOQUE 3 (BARRA SUPERIOR): PRESETS / MEMORIA DE FILTROS (.JSON)
+             BLOQUE 3 (BARRA SUPERIOR): PRESETS / MEMORIA DE FILTROS (.JSON) + GUÍA DE FLUJO
              ===================================================================== -->
-        <Border Grid.Row="2" Background="#FCF9F4" BorderBrush="#C2C7CF" BorderThickness="0,0,0,1" Padding="14,7">
-            <Grid>
+        <StackPanel Grid.Row="2">
+            <Border Background="#FCF9F4" BorderBrush="#C2C7CF" BorderThickness="0,0,0,1" Padding="14,7">
+                <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="260"/>
@@ -205,7 +206,19 @@
                             Click="BtnImportJson_Click"/>
                 </StackPanel>
             </Grid>
-        </Border>
+            </Border>
+            <Border Background="#EDF4FC" BorderBrush="#C2C7CF" BorderThickness="0,0,0,1" Padding="14,5">
+                <TextBlock FontSize="11" Foreground="#0F4369" TextWrapping="Wrap">
+                    <Run FontWeight="Bold" Text="FLUJO EN 3 PASOS: "/>
+                    <Run FontWeight="SemiBold" Text="1."/>
+                    <Run Text=" Elige el Alcance arriba (Vista Activa / Todo el Proyecto).   "/>
+                    <Run FontWeight="SemiBold" Text="2."/>
+                    <Run Text=" Usa '🎯 Pick' (o '📋 De Selección') y haz doble clic / '+' en una propiedad, o arma reglas manualmente a la derecha.   "/>
+                    <Run FontWeight="SemiBold" Text="3."/>
+                    <Run Text=" Revisa el contador en vivo abajo y pulsa '✅ Apply &amp; Select' para seleccionar en Revit."/>
+                </TextBlock>
+            </Border>
+        </StackPanel>
 
         <!-- =====================================================================
              CUERPO PRINCIPAL: INSPECTOR DE MUESTRA (IZQ) + RULE BUILDER (DER)
@@ -420,7 +433,7 @@
 
                                                     <!-- Propiedad (Editable con autocompletado del alcance) -->
                                                     <ComboBox Grid.Column="4" Height="26" Margin="0,0,4,0" FontSize="11"
-                                                              IsEditable="True" IsTextSearchEnabled="True"
+                                                              IsEditable="True" IsTextSearchEnabled="False"
                                                               ItemsSource="{Binding AvailableProperties}"
                                                               Text="{Binding PropertyName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                               DropDownClosed="RulePropertyCombo_DropDownClosed"
@@ -446,7 +459,7 @@
 
                                                         <!-- Valor principal con autocompletado de valores únicos en la vista -->
                                                         <ComboBox Grid.Column="0" Height="26" FontSize="11"
-                                                                  IsEditable="True" IsTextSearchEnabled="True"
+                                                                  IsEditable="True" IsTextSearchEnabled="False"
                                                                   ItemsSource="{Binding DistinctValues}"
                                                                   Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                   DropDownOpened="RuleValueCombo_DropDownOpened"
