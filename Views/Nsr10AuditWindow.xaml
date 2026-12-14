@@ -1,0 +1,193 @@
+<Window x:Class="RevitToSupabasePlugin.Views.Nsr10AuditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ARCA Review — Auditoría &amp; Definición NSR-10 Título K"
+        Height="740" Width="1120"
+        WindowStartupLocation="CenterScreen"
+        Background="#FCF9F4"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ReviewDesignSystem.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#0F4369" Padding="14,10" Margin="0,0,0,10">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnSetupParams" Content="1. Crear Parámetros &amp; Estilos"
+                            Padding="10,6" Margin="0,0,6,0" Background="#FFFFFF" Foreground="#0F4369"
+                            FontWeight="SemiBold" Click="BtnSetupParams_Click"/>
+                    <Button x:Name="BtnInferRooms" Content="2. Inferir Rooms"
+                            Padding="10,6" Margin="0,0,6,0" Background="#D1E4F9" Foreground="#09283F"
+                            FontWeight="SemiBold" Click="BtnInferRooms_Click"/>
+                    <Button x:Name="BtnSaveRevit" Content="3. Guardar en Revit"
+                            Padding="10,6" Margin="0,0,6,0" Background="#059669" Foreground="#FFFFFF"
+                            FontWeight="Bold" Click="BtnSaveRevit_Click"/>
+                    <Button x:Name="BtnAudit" Content="4. Auditar Título K"
+                            Padding="12,6" Background="#BA1A1A" Foreground="#FFFFFF"
+                            FontWeight="Bold" Click="BtnAudit_Click"/>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="AUDITORÍA NORMATIVA NSR-10 TÍTULO K (EVACUACIÓN Y RECORRIDOS)"
+                               Foreground="#FFFFFF" FontSize="15" FontWeight="Bold"/>
+                    <TextBlock Text="Define tipología, carga de ocupación en Rooms, puertas de salida (true/false), sentido de giro y escaleras."
+                               Foreground="#D1E4F9" FontSize="11" Margin="0,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Project Typology & Filters Bar -->
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="10" Margin="0,0,0,10">
+            <WrapPanel VerticalAlignment="Center">
+                <TextBlock Text="Tipología Principal:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox x:Name="CmbTipologia" Width="160" Margin="0,0,18,0" SelectionChanged="CmbTipologia_SelectionChanged"/>
+                <CheckBox x:Name="ChkRociadores" Content="Sistema Completo de Rociadores (Reducción 50% Tabla K.3.3-2)"
+                          VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,22,0"/>
+                <TextBlock x:Name="TxtQuickStats" Text="Ocupantes: 0 | Puertas Salida: 0 | Escaleras: 0 | Ruta Máx: 0.0 m"
+                           VerticalAlignment="Center" Foreground="#0F4369" FontWeight="Bold"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- Main Tabs -->
+        <TabControl x:Name="MainTabs" Grid.Row="2" Background="#FFFFFF" BorderBrush="#1C1C19" BorderThickness="1">
+            <!-- Tab 1: Rooms -->
+            <TabItem Header="1. Habitaciones (Rooms &amp; Carga)">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Margin="0,0,0,6" Foreground="#4B5563"
+                               Text="Edita Grupo de Ocupación, Asientos Fijos o marca Accesorio Omitible (baños/pasillos). Se guarda directo en los parámetros NSR10_* de cada Room."/>
+                    <DataGrid x:Name="GridRooms" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
+                              AlternatingRowBackground="#F6F3EE" GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="ID" Binding="{Binding ElementId}" IsReadOnly="True" Width="70"/>
+                            <DataGridTextColumn Header="Room" Binding="{Binding Name}" IsReadOnly="True" Width="210"/>
+                            <DataGridTextColumn Header="Nivel" Binding="{Binding LevelName}" IsReadOnly="True" Width="110"/>
+                            <DataGridTextColumn Header="Área (m²)" Binding="{Binding AreaM2}" IsReadOnly="True" Width="85"/>
+                            <DataGridComboBoxColumn x:Name="ColRoomGrupo" Header="Grupo K.2" SelectedItemBinding="{Binding GrupoOcupacion, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+                            <DataGridTextColumn Header="Índice (m²/p)" Binding="{Binding IndiceM2}" IsReadOnly="True" Width="95"/>
+                            <DataGridTextColumn Header="Asientos Fijos" Binding="{Binding AsientosFijos, UpdateSourceTrigger=PropertyChanged}" Width="105"/>
+                            <DataGridCheckBoxColumn Header="Accesorio Omitible" Binding="{Binding EsAccesorioOmitible, UpdateSourceTrigger=PropertyChanged}" Width="125"/>
+                            <DataGridTextColumn Header="Carga (pers.)" Binding="{Binding CargaCalculada}" IsReadOnly="True" Width="95"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2: Doors -->
+            <TabItem Header="2. Puertas de Evacuación (True/False &amp; Sentido)">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="BtnSelectDoor" Content="Enfocar en Revit" Padding="8,4" Margin="0,0,6,0" Click="BtnSelectDoor_Click"/>
+                            <Button x:Name="BtnFlipDoor" Content="Voltear Giro (Flip)" Padding="8,4" Background="#0F4369" Foreground="#FFFFFF" Click="BtnFlipDoor_Click"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox x:Name="ChkOnlyExitDoors" Content="Filtrar solo Puertas de Evacuación (NSR10_EsSalida = True)"
+                                      FontWeight="Bold" Foreground="#0F4369" Checked="ChkOnlyExitDoors_Changed" Unchecked="ChkOnlyExitDoors_Changed"/>
+                            <TextBlock Text="  |  Marca 'Es Salida' y luego define su Sentido de Evacuación." Foreground="#4B5563" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DataGrid x:Name="GridDoors" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
+                              AlternatingRowBackground="#F6F3EE" GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="ID" Binding="{Binding ElementId}" IsReadOnly="True" Width="68"/>
+                            <DataGridTextColumn Header="Puerta / Tipo" Binding="{Binding Name}" IsReadOnly="True" Width="210"/>
+                            <DataGridTextColumn Header="Nivel" Binding="{Binding LevelName}" IsReadOnly="True" Width="95"/>
+                            <DataGridTextColumn Header="Flujo (De -&gt; A)" Binding="{Binding RoomFlow}" IsReadOnly="True" Width="180"/>
+                            <DataGridTextColumn Header="Ancho (mm)" Binding="{Binding WidthMm}" IsReadOnly="True" Width="85"/>
+                            <DataGridTextColumn Header="Alto (mm)" Binding="{Binding HeightMm}" IsReadOnly="True" Width="80"/>
+                            <DataGridCheckBoxColumn Header="Es Salida (T/F)" Binding="{Binding EsSalida, UpdateSourceTrigger=PropertyChanged}" Width="95"/>
+                            <DataGridComboBoxColumn x:Name="ColDoorSentido" Header="Sentido Evacuación" SelectedItemBinding="{Binding SentidoEvacuacion, UpdateSourceTrigger=PropertyChanged}" Width="165"/>
+                            <DataGridCheckBoxColumn Header="Vía Pública" Binding="{Binding DescargaViaPublica, UpdateSourceTrigger=PropertyChanged}" Width="80"/>
+                            <DataGridCheckBoxColumn Header="Antipánico" Binding="{Binding BarraAntipanico, UpdateSourceTrigger=PropertyChanged}" Width="80"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 3: Stairs & Routes -->
+            <TabItem Header="3. Escaleras &amp; Rutas de Evacuación">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="TxtRoutesInfo" Grid.Row="0" Margin="0,0,0,8" FontWeight="SemiBold" Foreground="#0F4369"
+                               Text="Dibuja líneas de detalle con el estilo 'NSR10 - Ruta Evacuacion OK' para medir recorridos en el modelo."/>
+                    <DataGrid x:Name="GridStairs" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
+                              AlternatingRowBackground="#F6F3EE" GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="ID" Binding="{Binding ElementId}" IsReadOnly="True" Width="70"/>
+                            <DataGridTextColumn Header="Escalera" Binding="{Binding Name}" IsReadOnly="True" Width="180"/>
+                            <DataGridTextColumn Header="Nivel Base" Binding="{Binding LevelName}" IsReadOnly="True" Width="105"/>
+                            <DataGridTextColumn Header="Ancho (mm)" Binding="{Binding WidthMm}" IsReadOnly="True" Width="90"/>
+                            <DataGridTextColumn Header="Huella (mm)" Binding="{Binding TreadMm}" IsReadOnly="True" Width="90"/>
+                            <DataGridTextColumn Header="Contrahuella (mm)" Binding="{Binding RiserMm}" IsReadOnly="True" Width="115"/>
+                            <DataGridTextColumn Header="2C+H (mm)" Binding="{Binding BlondelMm, StringFormat=F0}" IsReadOnly="True" Width="85"/>
+                            <DataGridTextColumn Header="Material" Binding="{Binding Material}" IsReadOnly="True" Width="150"/>
+                            <DataGridCheckBoxColumn Header="Evacuación" Binding="{Binding EsMedioEvacuacion, UpdateSourceTrigger=PropertyChanged}" Width="85"/>
+                            <DataGridCheckBoxColumn Header="Prueba Humo" Binding="{Binding PruebaHumo, UpdateSourceTrigger=PropertyChanged}" Width="95"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 4: Audit Results -->
+            <TabItem x:Name="TabResults" Header="4. Resultados Auditoría NSR-10">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <Button x:Name="BtnSelectFailing" DockPanel.Dock="Right" Content="Seleccionar Fallas en Revit"
+                                Padding="10,5" Background="#BA1A1A" Foreground="#FFFFFF" FontWeight="Bold"
+                                Click="BtnSelectFailing_Click"/>
+                        <TextBlock x:Name="TxtAuditSummary" VerticalAlignment="Center" FontWeight="Bold" FontSize="13"
+                                   Text="Ejecuta '4. Auditar Título K' para evaluar el modelo."/>
+                    </DockPanel>
+                    <DataGrid x:Name="GridFindings" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                              AlternatingRowBackground="#F6F3EE" GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Severidad" Binding="{Binding Severity}" Width="80"/>
+                            <DataGridTextColumn Header="Artículo" Binding="{Binding RuleId}" Width="90"/>
+                            <DataGridTextColumn Header="Categoría" Binding="{Binding Category}" Width="85"/>
+                            <DataGridTextColumn Header="ID" Binding="{Binding ElementId}" Width="70"/>
+                            <DataGridTextColumn Header="Elemento" Binding="{Binding ElementName}" Width="180"/>
+                            <DataGridTextColumn Header="Actual" Binding="{Binding Actual}" Width="115"/>
+                            <DataGridTextColumn Header="Requerido" Binding="{Binding Required}" Width="135"/>
+                            <DataGridTextColumn Header="Detalle" Binding="{Binding Message}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <!-- Footer Status -->
+        <StatusBar Grid.Row="3" Margin="0,8,0,0" Background="#F6F3EE" BorderBrush="#C2C7CF" BorderThickness="1">
+            <StatusBarItem>
+                <TextBlock x:Name="TxtStatus" Text="Listo. Paso 1 crea parámetros compartidos y estilos de línea NSR-10 en Revit."/>
+            </StatusBarItem>
+        </StatusBar>
+    </Grid>
+</Window>

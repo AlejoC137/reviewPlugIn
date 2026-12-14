@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Script de Creacion del Instalador .EXE Autonomo para ARCA REVIEW
 # ==============================================================================
 param(
@@ -47,16 +47,37 @@ if (Test-Path (Join-Path $binDir "RevitToSupabasePlugin.deps.json")) {
 Copy-Item (Join-Path $rootDir "RevitToSupabasePlugin.addin") -Destination $stagingDir -Force
 
 # Copiar Iconos
+$iconsDir = Join-Path $rootDir "Assets\Icons"
+if (Test-Path $iconsDir) {
+    Get-ChildItem -Path $iconsDir -Filter "icon_*.png" | ForEach-Object {
+        Copy-Item $_.FullName -Destination $stagingDir -Force
+    }
+}
 Get-ChildItem -Path $rootDir -Filter "icon_*.png" | ForEach-Object {
     Copy-Item $_.FullName -Destination $stagingDir -Force
 }
 
-# Copiar Familias RFA de raiz
+# Copiar Familias RFA base (a raiz del destino de Addins)
+$rfaBaseDir = Join-Path $rootDir "Assets\FamiliasBase"
+if (Test-Path $rfaBaseDir) {
+    Get-ChildItem -Path $rfaBaseDir -Filter "*.rfa" | ForEach-Object {
+        Copy-Item $_.FullName -Destination $stagingDir -Force
+    }
+}
 Get-ChildItem -Path $rootDir -Filter "*.rfa" | ForEach-Object {
     Copy-Item $_.FullName -Destination $stagingDir -Force
 }
 
 # Copiar Bases de Datos JSON y TXT
+$dataDir = Join-Path $rootDir "Assets\Data"
+if (Test-Path $dataDir) {
+    Get-ChildItem -Path $dataDir -Filter "*DB.json" | ForEach-Object {
+        Copy-Item $_.FullName -Destination $stagingDir -Force
+    }
+    if (Test-Path (Join-Path $dataDir "BricksPrompt.txt")) {
+        Copy-Item (Join-Path $dataDir "BricksPrompt.txt") -Destination $stagingDir -Force
+    }
+}
 Get-ChildItem -Path $rootDir -Filter "*DB.json" | ForEach-Object {
     Copy-Item $_.FullName -Destination $stagingDir -Force
 }

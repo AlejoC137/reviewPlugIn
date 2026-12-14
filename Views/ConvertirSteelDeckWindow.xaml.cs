@@ -88,7 +88,11 @@ namespace RevitToSupabasePlugin
                 }
                 if (!File.Exists(dbPath))
                 {
-                    dbPath = @"C:\Users\Alejandro\Documents\GitHub\reviewPlugIn\SteelDecksDB.json";
+                    dbPath = @"G:\Mi unidad\git\reviewPlugIn\Assets\Data\SteelDecksDB.json";
+                }
+                if (!File.Exists(dbPath))
+                {
+                    dbPath = @"C:\Users\Alejandro\Documents\GitHub\reviewPlugIn\Assets\Data\SteelDecksDB.json";
                 }
 
                 if (File.Exists(dbPath))

@@ -18,4 +18,4 @@ description: Workflow and instructions for compiling, installing, and deploying 
    **DEBES** actualizar el código de `Instalador.bat` para asegurarte de que esos nuevos archivos se copien a la carpeta destino (`%ADDIN_FOLDER%`). De lo contrario, el plugin crasheará o le faltarán piezas al instalarlo en la computadora del usuario o la tuya.
 
 3. **README_USO:**
-   El proyecto cuenta con un `README_USO.md` que también explica el proceso de instalación manual o cómo armar un paquete de distribución para el cliente final (Deploy). Revísalo si tienes dudas sobre la arquitectura.
+   El proyecto cuenta con `docs/README_USO.md` que también explica el proceso de instalación manual o cómo armar un paquete de distribución para el cliente final (Deploy). Revísalo si tienes dudas sobre la arquitectura.

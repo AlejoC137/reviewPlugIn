@@ -11,7 +11,7 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/RevitToSupabasePlugin;component/ReviewDesignSystem.xaml"/>
+                <ResourceDictionary Source="/RevitToSupabasePlugin;component/Views/ReviewDesignSystem.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="PrimaryModeToggle" TargetType="RadioButton">
                 <Setter Property="Background" Value="Transparent"/>

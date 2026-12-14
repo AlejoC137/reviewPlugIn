@@ -222,6 +222,167 @@ const FALLBACK_TOOLS = [
         category: { type: "string", enum: ["Doors", "Windows"], description: "Categoría a ensamblar ('Doors' o 'Windows')." }
       }
     }
+  },
+  // ── McpExtendedTools (8 herramientas) ──────────────────────────────────
+  {
+    name: "revit_list_cad_imports",
+    description: "Lista todos los planos CAD/DWG importados o vinculados (ImportInstance) en el proyecto activo.",
+    inputSchema: { type: "object", properties: {} }
+  },
+  {
+    name: "revit_cad_to_bim",
+    description: "Convierte un plano CAD/DWG importado o vinculado (ImportInstance) en muros nativos 3D de Revit.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        import_instance_id: { type: "integer" },
+        level_id: { type: "integer" },
+        level_name: { type: "string" }
+      },
+      required: ["import_instance_id"]
+    }
+  },
+  {
+    name: "revit_export_ifc_json",
+    description: "Exporta el documento activo de Revit a formato estándar IFC-JSON (ifcJSON 4.0.0) en disco local.",
+    inputSchema: { type: "object", properties: { output_path: { type: "string" } } }
+  },
+  {
+    name: "revit_export_metadata_json",
+    description: "Extrae y guarda en un archivo JSON local la metadata completa del proyecto sin requerir Supabase.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        output_path: { type: "string" },
+        include_element_details: { type: "boolean" },
+        include_web3d_model: { type: "boolean" }
+      }
+    }
+  },
+  {
+    name: "revit_export_pdf",
+    description: "Exporta una o varias vistas o láminas (Sheets) de Revit a PDF.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        view_or_sheet_ids: { type: "array", items: { type: "integer" } },
+        output_folder: { type: "string" },
+        file_name: { type: "string" },
+        combine: { type: "boolean" },
+        hide_non_printable_lines: { type: "boolean" }
+      }
+    }
+  },
+  {
+    name: "revit_export_dwg",
+    description: "Exporta una o varias vistas o láminas (Sheets) de Revit a formato AutoCAD .dwg.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        view_or_sheet_ids: { type: "array", items: { type: "integer" } },
+        output_folder: { type: "string" },
+        file_prefix: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "revit_manage_line_styles",
+    description: "Consulta y gestiona estilos de línea y el Modo Impresión mediante LineStylesService.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list", "status", "activate_print_mode", "activate_work_mode", "create_scale_kit"] }
+      }
+    }
+  },
+  {
+    name: "revit_smart_filter",
+    description: "Evalúa reglas tipo AutoCAD FILTER (BUILTIN, INSTANCE_PARAM, TYPE_PARAM) y opcionalmente selecciona los elementos en Revit.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        rules: { type: "array" },
+        select_in_revit: { type: "boolean" },
+        limit: { type: "integer" }
+      }
+    }
+  },
+  // ── McpCliAnythingTools (6 herramientas) ───────────────────────────────
+  {
+    name: "revit_cli_describe_tools",
+    description: "[CLI-Anything] Catálogo auto-descriptivo de todas las herramientas MCP de reviewPlugIn agrupadas por dominio.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        domain: { type: "string" },
+        search: { type: "string" },
+        include_schemas: { type: "boolean" }
+      }
+    }
+  },
+  {
+    name: "revit_dry_run",
+    description: "[CLI-Anything] Ejecuta cualquier herramienta MCP dentro de un TransactionGroup temporal y hace RollBack automático.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tool_name: { type: "string" },
+        arguments: { type: "object" }
+      },
+      required: ["tool_name"]
+    }
+  },
+  {
+    name: "revit_batch_execute",
+    description: "[CLI-Anything] Ejecuta un pipeline ordenado de múltiples herramientas MCP en un único TransactionGroup.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        steps: { type: "array" },
+        dry_run: { type: "boolean" },
+        stop_on_error: { type: "boolean" },
+        rollback_on_error: { type: "boolean" }
+      },
+      required: ["steps"]
+    }
+  },
+  {
+    name: "revit_preview_capture",
+    description: "[CLI-Anything preview-bundle/v1] Captura PNG de la vista activa + fingerprint + trajectory.json.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        output_root: { type: "string" },
+        view_ids: { type: "array", items: { type: "integer" } },
+        pixel_size: { type: "integer" },
+        stage_label: { type: "string" },
+        note: { type: "string" },
+        command: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "revit_preview_diff",
+    description: "[CLI-Anything] Compara dos Preview Bundles (o los 2 últimos de trajectory.json) y reporta el delta estructural.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        bundle_a: { type: "string" },
+        bundle_b: { type: "string" },
+        output_root: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "revit_session_history",
+    description: "[CLI-Anything] Consulta o limpia el historial de auditoría de ejecuciones MCP en la sesión activa.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list", "clear"] },
+        limit: { type: "integer" }
+      }
+    }
   }
 ];
 

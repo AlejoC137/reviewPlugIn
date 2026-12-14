@@ -28,7 +28,8 @@ namespace RevitToSupabasePlugin
             ["revit_export_pdf"] = ExportPdf,
             ["revit_export_dwg"] = ExportDwg,
             ["revit_manage_line_styles"] = ManageLineStyles,
-            ["revit_smart_filter"] = SmartFilter
+            ["revit_smart_filter"] = SmartFilter,
+            ["revit_nsr10_audit"] = Nsr10Audit
         };
 
         public static bool Handles(string toolName) => Handlers.ContainsKey(toolName);
@@ -158,6 +159,24 @@ namespace RevitToSupabasePlugin
                     }
                   },
                   ""required"": [""conditions""]
+                }
+              },
+              {
+                ""name"": ""revit_nsr10_audit"",
+                ""description"": ""Configura parámetros NSR-10 (NSR10_EsSalida, Sentido, Carga Ocupación), crea estilos de línea de evacuación, infiere ocupación de Rooms, abre el diálogo interactivo o audita el modelo contra NSR-10 Título K."",
+                ""inputSchema"": {
+                  ""type"": ""object"",
+                  ""properties"": {
+                    ""action"": {
+                      ""type"": ""string"",
+                      ""enum"": [""setup_parameters"", ""create_linestyles"", ""infer_rooms"", ""export_context"", ""audit"", ""open_dialog""],
+                      ""description"": ""Operación NSR-10 Título K a ejecutar.""
+                    },
+                    ""tipologia"": { ""type"": ""string"", ""description"": ""Tipología principal opcional (ej. C-2-CALLE, R-2, I-2)."" },
+                    ""rociadores"": { ""type"": ""boolean"", ""description"": ""Si el proyecto cuenta con sistema completo de rociadores."" },
+                    ""select_failing"": { ""type"": ""boolean"", ""description"": ""En audit, selecciona automáticamente en Revit los elementos con fallas."" }
+                  },
+                  ""required"": [""action""]
                 }
               }
             ]");
@@ -623,6 +642,82 @@ namespace RevitToSupabasePlugin
                 name = name.Replace(c, '_');
             }
             return name;
+        }
+
+        private static JObject Nsr10Audit(UIDocument uidoc, Document doc, JObject args)
+        {
+            string action = args["action"]?.ToString() ?? "audit";
+            var (savedTip, savedRoc) = Nsr10Service.GetProjectConfig(doc);
+            string tip = args["tipologia"]?.ToString() ?? savedTip;
+            bool roc = args["rociadores"]?.Value<bool?>() ?? savedRoc;
+
+            switch (action)
+            {
+                case "setup_parameters":
+                {
+                    int bound = Nsr10Service.SetupNsr10Parameters(doc);
+                    return new JObject { ["status"] = "success", ["bound_new_parameters"] = bound };
+                }
+                case "create_linestyles":
+                {
+                    var created = Nsr10Service.EnsureEvacuationLineStyles(doc);
+                    return new JObject { ["status"] = "success", ["created_styles"] = JArray.FromObject(created) };
+                }
+                case "infer_rooms":
+                {
+                    var rooms = Nsr10Service.LoadRooms(doc, tip, inferMissing: true);
+                    Nsr10Service.SaveRooms(doc, rooms);
+                    return new JObject
+                    {
+                        ["status"] = "success",
+                        ["rooms_count"] = rooms.Count,
+                        ["total_occupants"] = rooms.Where(r => !r.EsAccesorioOmitible).Sum(r => r.CargaCalculada),
+                        ["rooms"] = JArray.FromObject(rooms)
+                    };
+                }
+                case "open_dialog":
+                {
+                    var win = new Views.Nsr10AuditWindow(uidoc.Application);
+                    win.ShowDialog();
+                    return new JObject { ["status"] = "success", ["message"] = "Diálogo NSR-10 cerrado." };
+                }
+                case "export_context":
+                {
+                    var rooms = Nsr10Service.LoadRooms(doc, tip, inferMissing: true);
+                    var doors = Nsr10Service.LoadDoors(doc);
+                    var stairs = Nsr10Service.LoadStairs(doc);
+                    double maxRouteM = Nsr10Service.MeasureEvacuationLinesMaxMeters(doc);
+                    return new JObject
+                    {
+                        ["status"] = "success",
+                        ["tipologia"] = tip,
+                        ["rociadores"] = roc,
+                        ["levels_count"] = new FilteredElementCollector(doc).OfClass(typeof(Level)).GetElementCount(),
+                        ["max_evacuation_route_m"] = maxRouteM,
+                        ["rooms"] = JArray.FromObject(rooms),
+                        ["doors"] = JArray.FromObject(doors),
+                        ["stairs"] = JArray.FromObject(stairs)
+                    };
+                }
+                case "audit":
+                {
+                    var rooms = Nsr10Service.LoadRooms(doc, tip, inferMissing: true);
+                    var doors = Nsr10Service.LoadDoors(doc);
+                    var stairs = Nsr10Service.LoadStairs(doc);
+                    var summary = Nsr10Service.RunAudit(doc, tip, roc, rooms, doors, stairs);
+
+                    if (args["select_failing"]?.Value<bool>() == true && summary.FailingElementIds.Count > 0)
+                    {
+                        var ids = summary.FailingElementIds.Select(id => new ElementId(id)).ToList();
+                        uidoc.Selection.SetElementIds(ids);
+                        uidoc.ShowElements(ids);
+                    }
+
+                    return JObject.FromObject(summary);
+                }
+                default:
+                    return Error($"Acción '{action}' no soportada en revit_nsr10_audit.");
+            }
         }
 
         private static JObject Error(string message) => new JObject

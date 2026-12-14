@@ -244,14 +244,30 @@ if exist "!BUILD_DIR!*.deps.json" (
 )
 
 echo   - Copiando iconos...
+if exist "%~dp0Assets\Icons" (
+    for %%f in ("%~dp0Assets\Icons\icon_*.png") do (
+        copy /Y "%%f" "!ADDIN_FOLDER!\" >nul
+    )
+)
 for %%f in ("%~dp0icon_*.png") do (
     copy /Y "%%f" "!ADDIN_FOLDER!\" >nul
+)
+if exist "%~dp0Assets\Icons\icon.png" (
+    copy /Y "%~dp0Assets\Icons\icon.png" "!ADDIN_FOLDER!\" >nul
 )
 if exist "%~dp0icon.png" (
     copy /Y "%~dp0icon.png" "!ADDIN_FOLDER!\" >nul
 )
 
 echo   - Sincronizando bases de datos JSON y recursos...
+if exist "%~dp0Assets\Data" (
+    for %%j in ("%~dp0Assets\Data\*.json") do (
+        copy /Y "%%j" "!ADDIN_FOLDER!\" >nul
+    )
+    if exist "%~dp0Assets\Data\BricksPrompt.txt" (
+        copy /Y "%~dp0Assets\Data\BricksPrompt.txt" "!ADDIN_FOLDER!\" >nul 2>&1
+    )
+)
 for %%j in ("%~dp0*.json") do (
     copy /Y "%%j" "!ADDIN_FOLDER!\" >nul
 )
@@ -268,6 +284,11 @@ if exist "%~dp0FamiliasRiego" (
 )
 if exist "%~dp0LadrilloProfile" (
     xcopy "%~dp0LadrilloProfile\*.*" "!ADDIN_FOLDER!\LadrilloProfile\" /Y /I /E /S >nul 2>&1
+)
+if exist "%~dp0Assets\FamiliasBase" (
+    for %%r in ("%~dp0Assets\FamiliasBase\*.rfa") do (
+        copy /Y "%%r" "!ADDIN_FOLDER!\" >nul 2>&1
+    )
 )
 for %%r in ("%~dp0*.rfa") do (
     copy /Y "%%r" "!ADDIN_FOLDER!\" >nul 2>&1

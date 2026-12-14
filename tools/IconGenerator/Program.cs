@@ -17,7 +17,9 @@ namespace IconGenerator
             {
                 dir = dir.Parent;
             }
-            string outputDir = dir != null ? dir.FullName : Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\..\..\"));
+            string projectRoot = dir != null ? dir.FullName : Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\..\..\"));
+            string outputDir = Path.Combine(projectRoot, "Assets", "Icons");
+            Directory.CreateDirectory(outputDir);
             Console.WriteLine($"Generando iconos B&W Review en: {outputDir}");
 
             var icons = new (string name, Action<DrawingContext, double> draw)[]
@@ -66,7 +68,7 @@ namespace IconGenerator
                 RenderAndSave(icon.draw, 32, p32);
 
                 // Copiar también a la carpeta tools para mantener coherencia
-                string toolsDir = Path.Combine(outputDir, "tools");
+                string toolsDir = Path.Combine(projectRoot, "tools");
                 if (Directory.Exists(toolsDir))
                 {
                     try

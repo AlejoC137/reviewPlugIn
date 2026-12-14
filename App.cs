@@ -114,6 +114,7 @@ namespace RevitToSupabasePlugin
                 string appData2025 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Autodesk\Revit\Addins\2025");
                 candidateDirs.Add(appData2027);
                 candidateDirs.Add(appData2025);
+                candidateDirs.Add(@"G:\Mi unidad\git\reviewPlugIn\Assets\Icons");
                 candidateDirs.Add(@"G:\Mi unidad\git\reviewPlugIn");
 
                 foreach (var dir in candidateDirs.Distinct())
@@ -195,10 +196,14 @@ namespace RevitToSupabasePlugin
                 PushButtonData btnSmartFilter = CreateBtnData("cmdSmartSelectionFilter", "Filtro de\nSelección", "CommandSmartSelectionFilter", "icon_smart_filter");
                 btnSmartFilter.ToolTip = "Smart Selection Filter (Estilo AutoCAD FILTER): Construye consultas booleanas (AND / OR / NOT) sobre Categorías, Familias, Tipos, Niveles, Fases y cualquier Parámetro de Instancia o Tipo con Pick Object, presets JSON y contador en vivo.";
 
+                PushButtonData btnNsr10 = CreateBtnData("cmdNsr10Audit", "Auditoría\nNSR-10 K", "CommandNsr10Audit", "icon_qaqc");
+                btnNsr10.ToolTip = "Auditoría y Definición NSR-10 Título K: Crea parámetros compartidos (NSR10_EsSalida, Sentido, Carga de Ocupación), estilos de línea de evacuación, edita lo no inferible en diálogo y audita el modelo.";
+
                 panelControl.AddItem(btnControl);
                 panelControl.AddItem(btnMcpControl);
                 panelControl.AddItem(btnSyncSheets);
                 panelControl.AddItem(btnSmartFilter);
+                panelControl.AddItem(btnNsr10);
 
                 // Slide-Out: Documentación y mapa
                 panelControl.AddSlideOut();

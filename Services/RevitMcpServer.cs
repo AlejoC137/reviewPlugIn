@@ -353,7 +353,9 @@ namespace RevitToSupabasePlugin
             response.Close();
         }
 
-        private JObject GetToolsManifest()
+        private JObject GetToolsManifest() => BuildToolsManifest();
+
+        public static JObject BuildToolsManifest()
         {
             var manifest = JObject.Parse(@"{
   ""tools"": [
@@ -628,6 +630,29 @@ namespace RevitToSupabasePlugin
         },
         ""required"": [""type_mark""]
       }
+    },
+    {
+      ""name"": ""revit_rename_types"",
+      ""description"": ""Renombra en lote tipos (ElementType / FamilySymbol) o familias (Family) en Revit por su ID, con soporte anti-colisión en doble pase."",
+      ""inputSchema"": {
+        ""type"": ""object"",
+        ""properties"": {
+          ""renames"": {
+            ""type"": ""array"",
+            ""description"": ""Lista de renombrados a aplicar."",
+            ""items"": {
+              ""type"": ""object"",
+              ""properties"": {
+                ""type_id"": { ""type"": ""integer"", ""description"": ""ElementId del ElementType o FamilySymbol a renombrar."" },
+                ""family_id"": { ""type"": ""integer"", ""description"": ""ElementId opcional de la Family a renombrar (si se renombra la familia en lugar de un tipo)."" },
+                ""new_name"": { ""type"": ""string"", ""description"": ""Nuevo nombre a asignar."" }
+              },
+              ""required"": [""new_name""]
+            }
+          }
+        },
+        ""required"": [""renames""]
+      }
     }
   ]
 }");
@@ -635,6 +660,10 @@ namespace RevitToSupabasePlugin
             var toolsArray = (JArray)manifest["tools"]!;
             foreach (JToken t in McpReadTools.Manifest()) toolsArray.Add(t);
             foreach (JToken t in McpExtendedTools.Manifest()) toolsArray.Add(t);
+            foreach (JToken t in McpCliAnythingTools.Manifest()) toolsArray.Add(t);
+            foreach (JToken t in McpModelingTools.Manifest()) toolsArray.Add(t);
+            foreach (JToken t in McpFamilyParamTools.Manifest()) toolsArray.Add(t);
+            foreach (JToken t in McpDocsAiTools.Manifest()) toolsArray.Add(t);
             return manifest;
         }
 

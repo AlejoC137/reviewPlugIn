@@ -10,7 +10,7 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="ReviewDesignSystem.xaml"/>
+                <ResourceDictionary Source="/RevitToSupabasePlugin;component/Views/ReviewDesignSystem.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Window.Resources>

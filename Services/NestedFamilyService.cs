@@ -694,5 +694,518 @@ namespace RevitToSupabasePlugin.Services
                 }
             }
         }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // Renombrado masivo bottom-up en memoria (sin abrir familias en UI)
+        // ─────────────────────────────────────────────────────────────────────
+
+        public class NestedRenameRule
+        {
+            public string OldName { get; set; } = string.Empty;
+            public string NewName { get; set; } = string.Empty;
+            public string? ParentName { get; set; }
+            public string? PathContains { get; set; }
+        }
+
+        public class NestedRenameEntryResult
+        {
+            public string Path { get; set; } = string.Empty;
+            public string ParentFamily { get; set; } = string.Empty;
+            public string OldName { get; set; } = string.Empty;
+            public string NewName { get; set; } = string.Empty;
+            public int Depth { get; set; }
+            public bool IsShared { get; set; }
+            public string Status { get; set; } = "ok"; // renamed | dry_run | skipped | error
+            public string Message { get; set; } = string.Empty;
+        }
+
+        public class NestedRenameBatchReport
+        {
+            public bool DryRun { get; set; }
+            public int RootsScanned { get; set; }
+            public int RootsReloaded { get; set; }
+            public int TotalMatched { get; set; }
+            public int TotalRenamed { get; set; }
+            public int TotalErrors { get; set; }
+            public List<string> Warnings { get; set; } = new();
+            public List<NestedRenameEntryResult> Changes { get; set; } = new();
+        }
+
+        private class NestedRenameFamilyLoadOptions : IFamilyLoadOptions
+        {
+            private readonly bool _overwriteParamValues;
+
+            public NestedRenameFamilyLoadOptions(bool overwriteParamValues)
+            {
+                _overwriteParamValues = overwriteParamValues;
+            }
+
+            public bool OnFamilyFound(bool familyInUse, out bool overwriteParameterValues)
+            {
+                overwriteParameterValues = _overwriteParamValues;
+                return true;
+            }
+
+            public bool OnSharedFamilyFound(Family sharedFamily, bool familyInUse, out FamilySource source, out bool overwriteParameterValues)
+            {
+                source = FamilySource.Family;
+                overwriteParameterValues = _overwriteParamValues;
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Renombra en lote familias anidadas (incluso no compartidas y a múltiples niveles de profundidad)
+        /// en una sola pasada bottom-up por familia raíz: abre cada .rfa en memoria, renombra hijos,
+        /// recarga una única vez hacia el padre y cierra sin abrir pestañas en la UI de Revit.
+        /// </summary>
+        public static NestedRenameBatchReport RenameNestedFamiliesBatch(
+            Document activeDoc,
+            List<Family>? targetRootFamilies,
+            List<NestedRenameRule> rules,
+            int maxDepth = 5,
+            bool dryRun = false,
+            bool includeRoot = false,
+            bool overwriteParameterValues = false)
+        {
+            var report = new NestedRenameBatchReport { DryRun = dryRun };
+            if (activeDoc == null || rules == null || rules.Count == 0)
+            {
+                report.Warnings.Add("Documento inválido o lista de reglas vacía.");
+                return report;
+            }
+
+            // Validar y normalizar reglas
+            var validRules = new List<NestedRenameRule>();
+            foreach (var r in rules)
+            {
+                string oldN = (r.OldName ?? string.Empty).Trim();
+                string newN = (r.NewName ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(oldN) || string.IsNullOrWhiteSpace(newN))
+                {
+                    report.TotalErrors++;
+                    report.Warnings.Add($"Regla inválida ignorada: '{r.OldName}' -> '{r.NewName}'.");
+                    continue;
+                }
+                if (newN.IndexOfAny(RevitForbiddenChars) >= 0)
+                {
+                    report.TotalErrors++;
+                    report.Warnings.Add($"Nombre destino '{newN}' contiene caracteres prohibidos por Revit.");
+                    continue;
+                }
+                if (string.Equals(oldN, newN, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                validRules.Add(new NestedRenameRule
+                {
+                    OldName = oldN,
+                    NewName = newN,
+                    ParentName = string.IsNullOrWhiteSpace(r.ParentName) ? null : r.ParentName.Trim(),
+                    PathContains = string.IsNullOrWhiteSpace(r.PathContains) ? null : r.PathContains.Trim()
+                });
+            }
+
+            if (validRules.Count == 0)
+                return report;
+
+            var loadOpts = new NestedRenameFamilyLoadOptions(overwriteParameterValues);
+
+            // Caso 1: El documento activo ya es un .rfa (Editor de Familias)
+            if (activeDoc.IsFamilyDocument)
+            {
+                string rootName = activeDoc.OwnerFamily?.Name ?? Path.GetFileNameWithoutExtension(activeDoc.Title);
+                report.RootsScanned = 1;
+                var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rootName };
+                ProcessNestedRenamesInFamilyDoc(
+                    activeDoc,
+                    rootName,
+                    rootName,
+                    depth: 0,
+                    maxDepth: maxDepth,
+                    rules: validRules,
+                    dryRun: dryRun,
+                    loadOpts: loadOpts,
+                    visitedBranch: visited,
+                    report: report);
+                return report;
+            }
+
+            // Caso 2: Documento de proyecto (.rvt)
+            var roots = (targetRootFamilies ?? new List<Family>())
+                .Where(f => f != null && !f.IsInPlace && f.IsEditable)
+                .GroupBy(f => f.Id.Value)
+                .Select(g => g.First())
+                .ToList();
+
+            var rootNamesBeforeReload = new HashSet<string>(
+                roots.Select(r => r.Name),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (Family rootFam in roots)
+            {
+                report.RootsScanned++;
+                string rootName = rootFam.Name;
+                Document? famDoc = null;
+                try
+                {
+                    famDoc = activeDoc.EditFamily(rootFam);
+                    if (famDoc == null)
+                    {
+                        report.Warnings.Add($"No se pudo abrir '{rootName}' en memoria.");
+                        continue;
+                    }
+
+                    var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rootName };
+                    bool modified = ProcessNestedRenamesInFamilyDoc(
+                        famDoc,
+                        rootName,
+                        rootName,
+                        depth: 0,
+                        maxDepth: maxDepth,
+                        rules: validRules,
+                        dryRun: dryRun,
+                        loadOpts: loadOpts,
+                        visitedBranch: visited,
+                        report: report);
+
+                    if (modified && !dryRun)
+                    {
+                        famDoc.LoadFamily(activeDoc, loadOpts);
+                        report.RootsReloaded++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    report.TotalErrors++;
+                    report.Warnings.Add($"Error procesando familia raíz '{rootName}': {ex.Message}");
+                }
+                finally
+                {
+                    if (famDoc != null)
+                    {
+                        try { famDoc.Close(false); } catch { }
+                    }
+                }
+            }
+
+            // Opcional: renombrar también familias raíz cargables en el proyecto (.rvt) si includeRoot == true
+            if (includeRoot && rootNamesBeforeReload.Count > 0)
+            {
+                // Re-obtener referencias frescas por nombre tras LoadFamily (evita Element invalidado)
+                var freshRoots = new FilteredElementCollector(activeDoc)
+                    .OfClass(typeof(Family))
+                    .Cast<Family>()
+                    .Where(f => f != null && !f.IsInPlace && f.IsEditable && rootNamesBeforeReload.Contains(f.Name))
+                    .ToList();
+
+                ApplyDirectRenamesInDoc(
+                    activeDoc,
+                    freshRoots,
+                    parentFamilyName: Path.GetFileNameWithoutExtension(activeDoc.Title),
+                    parentBreadcrumb: string.Empty,
+                    childDepth: 0,
+                    rules: validRules,
+                    dryRun: dryRun,
+                    report: report);
+            }
+
+            return report;
+        }
+
+        private static bool ProcessNestedRenamesInFamilyDoc(
+            Document famDoc,
+            string currentFamilyName,
+            string currentBreadcrumb,
+            int depth,
+            int maxDepth,
+            List<NestedRenameRule> rules,
+            bool dryRun,
+            IFamilyLoadOptions loadOpts,
+            HashSet<string> visitedBranch,
+            NestedRenameBatchReport report)
+        {
+            if (depth >= maxDepth)
+                return false;
+
+            var childFamilies = new FilteredElementCollector(famDoc)
+                .OfClass(typeof(Family))
+                .Cast<Family>()
+                .Where(f => f != null && !f.IsInPlace && f.IsEditable)
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (childFamilies.Count == 0)
+                return false;
+
+            bool anyModified = false;
+
+            // Paso 1 (Bottom-Up): descender primero a cada familia anidada editable y recargarla antes de renombrarla aquí
+            if (depth + 1 < maxDepth)
+            {
+                foreach (Family childFam in childFamilies)
+                {
+                    string childName = childFam.Name;
+                    if (visitedBranch.Contains(childName))
+                        continue;
+
+                    string childBreadcrumb = $"{currentBreadcrumb} ▸ {childName}";
+                    Document? childDoc = null;
+                    try
+                    {
+                        childDoc = famDoc.EditFamily(childFam);
+                        if (childDoc == null) continue;
+
+                        var nextVisited = new HashSet<string>(visitedBranch, StringComparer.OrdinalIgnoreCase) { childName };
+                        bool childModified = ProcessNestedRenamesInFamilyDoc(
+                            childDoc,
+                            childName,
+                            childBreadcrumb,
+                            depth + 1,
+                            maxDepth,
+                            rules,
+                            dryRun,
+                            loadOpts,
+                            nextVisited,
+                            report);
+
+                        if (childModified && !dryRun)
+                        {
+                            childDoc.LoadFamily(famDoc, loadOpts);
+                            anyModified = true;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        report.TotalErrors++;
+                        report.Warnings.Add($"Error en subfamilia '{childBreadcrumb}': {ex.Message}");
+                    }
+                    finally
+                    {
+                        if (childDoc != null)
+                        {
+                            try { childDoc.Close(false); } catch { }
+                        }
+                    }
+                }
+            }
+
+            // Paso 2: aplicar en una sola Transaction todos los renombrados directos dentro de famDoc
+            // Re-recolectar familias por si alguna recarga actualizó referencias
+            var currentChildren = new FilteredElementCollector(famDoc)
+                .OfClass(typeof(Family))
+                .Cast<Family>()
+                .Where(f => f != null && !f.IsInPlace && f.IsEditable)
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            bool renamedHere = ApplyDirectRenamesInDoc(
+                famDoc,
+                currentChildren,
+                parentFamilyName: currentFamilyName,
+                parentBreadcrumb: currentBreadcrumb,
+                childDepth: depth + 1,
+                rules: rules,
+                dryRun: dryRun,
+                report: report);
+
+            return anyModified || renamedHere;
+        }
+
+        private static bool ApplyDirectRenamesInDoc(
+            Document doc,
+            List<Family> candidates,
+            string parentFamilyName,
+            string parentBreadcrumb,
+            int childDepth,
+            List<NestedRenameRule> rules,
+            bool dryRun,
+            NestedRenameBatchReport report)
+        {
+            var matched = new List<(Family fam, string oldName, string newName, string path, bool isShared)>();
+
+            foreach (Family fam in candidates)
+            {
+                string oldName = fam.Name;
+                string fullPath = string.IsNullOrEmpty(parentBreadcrumb) ? oldName : $"{parentBreadcrumb} ▸ {oldName}";
+
+                NestedRenameRule? rule = rules.FirstOrDefault(r =>
+                    string.Equals(r.OldName, oldName, StringComparison.OrdinalIgnoreCase)
+                    && (r.ParentName == null || string.Equals(r.ParentName, parentFamilyName, StringComparison.OrdinalIgnoreCase))
+                    && (r.PathContains == null || fullPath.IndexOf(r.PathContains, StringComparison.OrdinalIgnoreCase) >= 0));
+
+                if (rule == null) continue;
+                if (string.Equals(oldName, rule.NewName, StringComparison.Ordinal)) continue;
+
+                bool isShared = false;
+                try { isShared = fam.get_Parameter(BuiltInParameter.FAMILY_SHARED)?.AsInteger() == 1; } catch { }
+
+                matched.Add((fam, oldName, rule.NewName, fullPath, isShared));
+            }
+
+            if (matched.Count == 0)
+                return false;
+
+            // Verificar colisiones con familias existentes en doc que NO están siendo renombradas
+            var allFamNamesInDoc = new FilteredElementCollector(doc)
+                .OfClass(typeof(Family))
+                .Cast<Family>()
+                .Where(f => f != null)
+                .ToDictionary(f => f.Id.Value, f => f.Name);
+
+            var movingIds = new HashSet<long>(matched.Select(m => m.fam.Id.Value));
+            var plannedNewNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var executable = new List<(Family fam, string oldName, string newName, string path, bool isShared)>();
+
+            foreach (var m in matched)
+            {
+                report.TotalMatched++;
+
+                bool targetTakenByUnmoved = allFamNamesInDoc.Any(kv =>
+                    !movingIds.Contains(kv.Key) && string.Equals(kv.Value, m.newName, StringComparison.OrdinalIgnoreCase));
+
+                if (targetTakenByUnmoved)
+                {
+                    report.TotalErrors++;
+                    report.Changes.Add(new NestedRenameEntryResult
+                    {
+                        Path = m.path,
+                        ParentFamily = parentFamilyName,
+                        OldName = m.oldName,
+                        NewName = m.newName,
+                        Depth = childDepth,
+                        IsShared = m.isShared,
+                        Status = "error",
+                        Message = $"Colisión: ya existe una familia '{m.newName}' dentro de '{parentFamilyName}'."
+                    });
+                    continue;
+                }
+
+                if (!plannedNewNames.Add(m.newName))
+                {
+                    report.TotalErrors++;
+                    report.Changes.Add(new NestedRenameEntryResult
+                    {
+                        Path = m.path,
+                        ParentFamily = parentFamilyName,
+                        OldName = m.oldName,
+                        NewName = m.newName,
+                        Depth = childDepth,
+                        IsShared = m.isShared,
+                        Status = "error",
+                        Message = $"Colisión en el lote: dos familias intentan renombrarse a '{m.newName}' dentro de '{parentFamilyName}'."
+                    });
+                    continue;
+                }
+
+                if (dryRun)
+                {
+                    report.Changes.Add(new NestedRenameEntryResult
+                    {
+                        Path = m.path,
+                        ParentFamily = parentFamilyName,
+                        OldName = m.oldName,
+                        NewName = m.newName,
+                        Depth = childDepth,
+                        IsShared = m.isShared,
+                        Status = "dry_run",
+                        Message = $"[SIMULACIÓN] '{m.oldName}' ➔ '{m.newName}'"
+                    });
+                }
+                else
+                {
+                    executable.Add(m);
+                }
+            }
+
+            if (dryRun || executable.Count == 0)
+                return false;
+
+            int renamedCount = 0;
+            using (var tx = new Transaction(doc, $"ARCA: Renombrar {executable.Count} familias anidadas"))
+            {
+                tx.Start();
+                try
+                {
+                    // Doble pase anti-colisión (por si hay intercambios A->B y B->A o cadenas A->B, B->C)
+                    string token = Guid.NewGuid().ToString("N").Substring(0, 6);
+                    var staged = new List<(Family fam, string oldName, string newName, string path, bool isShared, string tempName)>();
+
+                    for (int i = 0; i < executable.Count; i++)
+                    {
+                        var item = executable[i];
+                        string tmp = $"__TMP_ARCA_{token}_{i}";
+                        try
+                        {
+                            item.fam.Name = tmp;
+                            staged.Add((item.fam, item.oldName, item.newName, item.path, item.isShared, tmp));
+                        }
+                        catch (Exception ex)
+                        {
+                            report.TotalErrors++;
+                            report.Changes.Add(new NestedRenameEntryResult
+                            {
+                                Path = item.path,
+                                ParentFamily = parentFamilyName,
+                                OldName = item.oldName,
+                                NewName = item.newName,
+                                Depth = childDepth,
+                                IsShared = item.isShared,
+                                Status = "error",
+                                Message = $"No se pudo preparar renombrado de '{item.oldName}': {ex.Message}"
+                            });
+                        }
+                    }
+
+                    foreach (var s in staged)
+                    {
+                        try
+                        {
+                            s.fam.Name = s.newName;
+                            renamedCount++;
+                            report.TotalRenamed++;
+                            report.Changes.Add(new NestedRenameEntryResult
+                            {
+                                Path = s.path,
+                                ParentFamily = parentFamilyName,
+                                OldName = s.oldName,
+                                NewName = s.newName,
+                                Depth = childDepth,
+                                IsShared = s.isShared,
+                                Status = "renamed",
+                                Message = $"Renombrada '{s.oldName}' ➔ '{s.newName}'."
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            try { s.fam.Name = s.oldName; } catch { }
+                            report.TotalErrors++;
+                            report.Changes.Add(new NestedRenameEntryResult
+                            {
+                                Path = s.path,
+                                ParentFamily = parentFamilyName,
+                                OldName = s.oldName,
+                                NewName = s.newName,
+                                Depth = childDepth,
+                                IsShared = s.isShared,
+                                Status = "error",
+                                Message = $"Revit rechazó '{s.newName}': {ex.Message}"
+                            });
+                        }
+                    }
+
+                    tx.Commit();
+                }
+                catch (Exception ex)
+                {
+                    if (tx.HasStarted()) tx.RollBack();
+                    report.TotalErrors++;
+                    report.Warnings.Add($"Error en transacción dentro de '{parentFamilyName}': {ex.Message}");
+                    return false;
+                }
+            }
+
+            return renamedCount > 0;
+        }
     }
 }

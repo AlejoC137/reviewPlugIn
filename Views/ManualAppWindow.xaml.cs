@@ -173,7 +173,10 @@ namespace RevitToSupabasePlugin
                     }
                 }
 
-                string localReadme = Path.Combine(GetProjectDirectory(), "README_USO.md");
+                string projectDir = GetProjectDirectory();
+                string localReadme = Path.Combine(projectDir, "docs", "README_USO.md");
+                if (!File.Exists(localReadme)) localReadme = Path.Combine(projectDir, "README_USO.md");
+                if (!File.Exists(localReadme)) localReadme = Path.Combine(projectDir, "README.md");
                 if (File.Exists(localReadme))
                 {
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
@@ -228,7 +231,10 @@ namespace RevitToSupabasePlugin
                 }
             }
 
-            string localReadme = Path.Combine(GetProjectDirectory(), "README_USO.md");
+            string projectDir = GetProjectDirectory();
+            string localReadme = Path.Combine(projectDir, "docs", "README_USO.md");
+            if (!File.Exists(localReadme)) localReadme = Path.Combine(projectDir, "README_USO.md");
+            if (!File.Exists(localReadme)) localReadme = Path.Combine(projectDir, "README.md");
             if (File.Exists(localReadme))
             {
                 return File.ReadAllText(localReadme);

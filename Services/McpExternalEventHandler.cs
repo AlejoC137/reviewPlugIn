@@ -22,7 +22,7 @@ namespace RevitToSupabasePlugin
     public class McpExternalEventHandler : IExternalEventHandler
     {
         private readonly ConcurrentQueue<McpWorkItem> _queue = new ConcurrentQueue<McpWorkItem>();
-        private const int DefaultTimeoutSeconds = 45;
+        private const int DefaultTimeoutSeconds = 180;
 
         public async Task<JObject> EnqueueTaskAsync(ExternalEvent extEvent, string tool, JObject args)
         {
@@ -61,19 +61,31 @@ namespace RevitToSupabasePlugin
             {
                 if (item == null) continue;
 
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
                     JObject res = ExecuteSingleTool(app, item.ToolName, item.Arguments);
+                    sw.Stop();
+                    if (!McpCliAnythingTools.IsReadOnly(item.ToolName) && item.ToolName != "revit_batch_execute")
+                    {
+                        McpCliAnythingTools.RecordHistory(item.ToolName, item.Arguments, res, sw.ElapsedMilliseconds, dryRun: false);
+                    }
                     item.Tcs.TrySetResult(res);
                 }
                 catch (Exception ex)
                 {
-                    item.Tcs.TrySetResult(new JObject
+                    sw.Stop();
+                    var errObj = new JObject
                     {
                         ["status"] = "error",
                         ["error"] = ex.Message,
                         ["stackTrace"] = ex.StackTrace ?? ""
-                    });
+                    };
+                    if (!McpCliAnythingTools.IsReadOnly(item.ToolName) && item.ToolName != "revit_batch_execute")
+                    {
+                        McpCliAnythingTools.RecordHistory(item.ToolName, item.Arguments, errObj, sw.ElapsedMilliseconds, dryRun: false);
+                    }
+                    item.Tcs.TrySetResult(errObj);
                 }
             }
         }
@@ -120,6 +132,48 @@ namespace RevitToSupabasePlugin
                     result["error"] = ex.Message;
                     return result;
                 }
+            }
+
+            // Capacidades CLI-Anything (describe, dry-run, batch, preview-bundle/v1, diff, history)
+            if (McpCliAnythingTools.Handles(toolName))
+            {
+                try
+                {
+                    return McpCliAnythingTools.Execute(
+                        uidoc,
+                        doc,
+                        toolName,
+                        args,
+                        (subTool, subArgs) => ExecuteSingleTool(app, subTool, subArgs),
+                        RevitMcpServer.BuildToolsManifest);
+                }
+                catch (Exception ex)
+                {
+                    result["status"] = "error";
+                    result["error"] = ex.Message;
+                    return result;
+                }
+            }
+
+            // Herramientas de modelado especializado (Albañilería, Pisos/Baldosas, Modular, In-Situ, Steel Deck, Riego)
+            if (McpModelingTools.Handles(toolName))
+            {
+                try { return McpModelingTools.Execute(uidoc, doc, toolName, args); }
+                catch (Exception ex) { return new JObject { ["status"] = "error", ["error"] = ex.Message }; }
+            }
+
+            // Herramientas de familias anidadas, parámetros nativos/.txt, categorías, materiales y exportación RFA/CSV
+            if (McpFamilyParamTools.Handles(toolName))
+            {
+                try { return McpFamilyParamTools.Execute(uidoc, doc, toolName, args); }
+                catch (Exception ex) { return new JObject { ["status"] = "error", ["error"] = ex.Message }; }
+            }
+
+            // Herramientas de tablas/plumbing, ensambles, acotado, detalles, revisor de sheets, generador IA y métricas
+            if (McpDocsAiTools.Handles(toolName))
+            {
+                try { return McpDocsAiTools.Execute(uidoc, doc, toolName, args); }
+                catch (Exception ex) { return new JObject { ["status"] = "error", ["error"] = ex.Message }; }
             }
 
             switch (toolName)
@@ -1104,6 +1158,14 @@ namespace RevitToSupabasePlugin
                         });
                     }
 
+                    if (especialidad == "plumbing" || especialidad == "todos")
+                    {
+                        using Transaction txPlumb = new Transaction(doc, "MCP: Crear Tablas Plumbing Sheet");
+                        txPlumb.Start();
+                        CommandPlumbingSheet.CreatePlumbingSchedules(doc);
+                        txPlumb.Commit();
+                    }
+
                     var configObj = new PlantillaJsonConfig
                     {
                         SchedulesToCreate = schedulesConfig
@@ -1213,6 +1275,150 @@ namespace RevitToSupabasePlugin
                 case "revit_create_or_update_opening_type":
                 {
                     result = OpeningTypeService.CreateOrUpdate(app.Application, doc, args);
+                    break;
+                }
+
+                case "revit_rename_types":
+                {
+                    var renames = args["renames"] as JArray;
+                    if (renames == null || renames.Count == 0)
+                    {
+                        result["status"] = "error";
+                        result["error"] = "Debe proporcionar un arreglo 'renames' con al menos un elemento ({ type_id | family_id, new_name }).";
+                        break;
+                    }
+
+                    var renamed = new JArray();
+                    var errors = new JArray();
+                    var pending = new List<(Element elem, string kind, long id, string oldName, string newName)>();
+
+                    foreach (JToken token in renames)
+                    {
+                        if (token is not JObject item) continue;
+
+                        long typeIdLong = item["type_id"]?.Value<long>() ?? 0;
+                        long familyIdLong = item["family_id"]?.Value<long>() ?? 0;
+                        long targetIdLong = typeIdLong > 0 ? typeIdLong : familyIdLong;
+                        string newName = item["new_name"]?.ToString()?.Trim() ?? "";
+
+                        if (targetIdLong <= 0)
+                        {
+                            errors.Add(new JObject { ["error"] = "Cada ítem debe incluir 'type_id' o 'family_id' mayor a 0.", ["item"] = item });
+                            continue;
+                        }
+                        if (string.IsNullOrWhiteSpace(newName))
+                        {
+                            errors.Add(new JObject { ["id"] = targetIdLong, ["error"] = "new_name no puede estar vacío." });
+                            continue;
+                        }
+
+                        Element? elem = doc.GetElement(new ElementId(targetIdLong));
+                        if (elem is ElementType et)
+                        {
+                            pending.Add((et, "ElementType", targetIdLong, et.Name, newName));
+                        }
+                        else if (elem is Family fam)
+                        {
+                            pending.Add((fam, "Family", targetIdLong, fam.Name, newName));
+                        }
+                        else
+                        {
+                            errors.Add(new JObject { ["id"] = targetIdLong, ["error"] = "El ID no corresponde a un ElementType ni a una Family válida." });
+                        }
+                    }
+
+                    if (pending.Count > 0)
+                    {
+                        using (Transaction tx = new Transaction(doc, "MCP: Renombrar Tipos / Familias"))
+                        {
+                            tx.Start();
+
+                            // Pase 1: intento directo; si colisiona con otro nombre dentro del mismo lote, se usa nombre temporal.
+                            var deferred = new List<(Element elem, string kind, long id, string oldName, string newName)>();
+                            string tempSuffix = $"__TMP_{Guid.NewGuid().ToString("N").Substring(0, 6)}";
+
+                            foreach (var entry in pending)
+                            {
+                                if (string.Equals(entry.oldName, entry.newName, StringComparison.Ordinal))
+                                {
+                                    renamed.Add(new JObject
+                                    {
+                                        ["id"] = entry.id,
+                                        ["kind"] = entry.kind,
+                                        ["old_name"] = entry.oldName,
+                                        ["new_name"] = entry.newName,
+                                        ["unchanged"] = true
+                                    });
+                                    continue;
+                                }
+
+                                try
+                                {
+                                    entry.elem.Name = entry.newName;
+                                    renamed.Add(new JObject
+                                    {
+                                        ["id"] = entry.id,
+                                        ["kind"] = entry.kind,
+                                        ["old_name"] = entry.oldName,
+                                        ["new_name"] = entry.newName
+                                    });
+                                }
+                                catch
+                                {
+                                    try
+                                    {
+                                        entry.elem.Name = entry.newName + tempSuffix;
+                                        deferred.Add(entry);
+                                    }
+                                    catch (Exception ex2)
+                                    {
+                                        errors.Add(new JObject
+                                        {
+                                            ["id"] = entry.id,
+                                            ["old_name"] = entry.oldName,
+                                            ["new_name"] = entry.newName,
+                                            ["error"] = ex2.Message
+                                        });
+                                    }
+                                }
+                            }
+
+                            // Pase 2: asignar nombre final a los diferidos (útil en intercambios de nombres A<->B)
+                            foreach (var entry in deferred)
+                            {
+                                try
+                                {
+                                    entry.elem.Name = entry.newName;
+                                    renamed.Add(new JObject
+                                    {
+                                        ["id"] = entry.id,
+                                        ["kind"] = entry.kind,
+                                        ["old_name"] = entry.oldName,
+                                        ["new_name"] = entry.newName
+                                    });
+                                }
+                                catch (Exception exFinal)
+                                {
+                                    try { entry.elem.Name = entry.oldName; } catch { }
+                                    errors.Add(new JObject
+                                    {
+                                        ["id"] = entry.id,
+                                        ["old_name"] = entry.oldName,
+                                        ["new_name"] = entry.newName,
+                                        ["error"] = exFinal.Message
+                                    });
+                                }
+                            }
+
+                            tx.Commit();
+                        }
+                    }
+
+                    result["status"] = errors.Count == 0 ? "success" : (renamed.Count > 0 ? "partial" : "error");
+                    result["renamed_count"] = renamed.Count;
+                    result["error_count"] = errors.Count;
+                    result["renamed"] = renamed;
+                    result["errors"] = errors;
                     break;
                 }
 

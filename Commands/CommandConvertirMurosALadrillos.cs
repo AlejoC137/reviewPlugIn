@@ -184,7 +184,11 @@ namespace RevitToSupabasePlugin
                     }
                     if (!System.IO.File.Exists(pegaPath))
                     {
-                        pegaPath = @"C:\Users\Alejandro\Documents\GitHub\reviewPlugIn\Pega.rfa";
+                        pegaPath = @"G:\Mi unidad\git\reviewPlugIn\Assets\FamiliasBase\PegaH.rfa";
+                    }
+                    if (!System.IO.File.Exists(pegaPath))
+                    {
+                        pegaPath = @"C:\Users\Alejandro\Documents\GitHub\reviewPlugIn\Assets\FamiliasBase\PegaH.rfa";
                     }
 
                     if (System.IO.File.Exists(pegaPath))
@@ -207,7 +211,11 @@ namespace RevitToSupabasePlugin
                     }
                     if (!System.IO.File.Exists(pegaVPath))
                     {
-                        pegaVPath = @"C:\Users\Alejandro\Documents\GitHub\reviewPlugIn\PegaV.rfa";
+                        pegaVPath = @"G:\Mi unidad\git\reviewPlugIn\Assets\FamiliasBase\PegaV.rfa";
+                    }
+                    if (!System.IO.File.Exists(pegaVPath))
+                    {
+                        pegaVPath = @"C:\Users\Alejandro\Documents\GitHub\reviewPlugIn\Assets\FamiliasBase\PegaV.rfa";
                     }
 
                     if (System.IO.File.Exists(pegaVPath))
@@ -236,6 +244,10 @@ namespace RevitToSupabasePlugin
                     if (!System.IO.File.Exists(dobelaVoidPath))
                     {
                         dobelaVoidPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(addinFolder) ?? "", "ARCA_DOBELA VOID.rfa");
+                    }
+                    if (!System.IO.File.Exists(dobelaVoidPath))
+                    {
+                        dobelaVoidPath = @"G:\Mi unidad\git\reviewPlugIn\Assets\FamiliasBase\ARCA_DOBELA VOID.rfa";
                     }
 
                     if (System.IO.File.Exists(dobelaVoidPath))

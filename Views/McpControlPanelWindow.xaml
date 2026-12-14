@@ -12,7 +12,7 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="pack://application:,,,/RevitToSupabasePlugin;component/ReviewDesignSystem.xaml"/>
+                <ResourceDictionary Source="pack://application:,,,/RevitToSupabasePlugin;component/Views/ReviewDesignSystem.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Paleta ARCA REVIEW de respaldo directo -->
